@@ -8,6 +8,7 @@ import subprocess
 import PySimpleGUI as sg
 import psgdnd
 
+from encoder import Encoder
 from about import show_about_window  
 from editcsv import edit_csv_window  # Import decoupled function
 
@@ -176,7 +177,7 @@ while True:
     event, values = window.read(timeout=100 if active_process else None)
     if event in ('Exit', None, sg.WIN_CLOSED):
         if active_process: 
-            active_process.kill()
+            active_process.cancel()
         break           
 
     # --- HANDLE RIGHT-CLICK MENU ---
@@ -195,20 +196,17 @@ while True:
         show_about_window()  
 
     if active_process:
-        line = active_process.stderr.readline()
-        if line: 
-            print(line.strip())
-        if active_process.poll() is not None:
-            remaining_logs = active_process.stderr.read()
-            if remaining_logs: 
-                print(remaining_logs.strip())
-            print(f'\nProcess finished with returncode: {active_process.returncode}\n\n**********\n')
+        output, returncode = active_process.poll()
+        if output:
+            print(output, end='')
+        if returncode is not None:
+            print(f'\nProcess finished with returncode: {returncode}\n\n**********\n')
             active_process = None
             window['Cancel Run'].update(disabled=True)
             window['Run'].update(disabled=False)
 
     if event == 'Cancel Run' and active_process:
-        active_process.kill()
+        active_process.cancel()
         print("\n[INFO] Encoding Cancelled by user.")
         active_process = None
         window['Cancel Run'].update(disabled=True)
@@ -296,13 +294,8 @@ while True:
             print(f"Executing: {final_cmd}\n")
             try:
                 cmd_parts = shlex.split(final_cmd)
-                active_process = subprocess.Popen(
+                active_process = Encoder(
                     cmd_parts,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    bufsize=1,
-                    universal_newlines=True,
                     startupinfo=startupinfo,
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
                 )
